@@ -229,6 +229,29 @@ func TestReferenceAdvisoryMatchingFromFrozenOSVSnapshot(t *testing.T) {
 	osvClient := osv.New("https://osv.snapshot.test/v1/query", 5)
 	osvClient.SetHTTPTransport(roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		bodyBytes, _ := io.ReadAll(r.Body)
+		if strings.HasSuffix(r.URL.Path, "/v1/querybatch") {
+			var batchReq osv.QueryBatchRequest
+			_ = json.Unmarshal(bodyBytes, &batchReq)
+			var batchResp osv.QueryBatchResponse
+			for _, q := range batchReq.Queries {
+				if strings.Contains(q.Package.PURL, "log4j-core") && strings.Contains(q.Package.PURL, "2.14.1") {
+					batchResp.Results = append(batchResp.Results, osv.QueryBatchResult{
+						Vulns: []struct {
+							ID       string `json:"id"`
+							Modified string `json:"modified"`
+						}{{ID: "GHSA-jfh8-c2jp-5v3q", Modified: "2023-11-07T00:00:00Z"}},
+					})
+				} else {
+					batchResp.Results = append(batchResp.Results, osv.QueryBatchResult{})
+				}
+			}
+			out, _ := json.Marshal(batchResp)
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Header:     http.Header{"Content-Type": []string{"application/json"}},
+				Body:       io.NopCloser(strings.NewReader(string(out))),
+			}, nil
+		}
 		if strings.Contains(string(bodyBytes), "log4j-core") && strings.Contains(string(bodyBytes), "2.14.1") {
 			return &http.Response{
 				StatusCode: http.StatusOK,

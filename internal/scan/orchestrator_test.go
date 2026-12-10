@@ -8,6 +8,7 @@ import (
 
 	"github.com/guttenbergovitz/angry-turnip/internal/epss"
 	"github.com/guttenbergovitz/angry-turnip/internal/lockfile"
+	"github.com/guttenbergovitz/angry-turnip/internal/osv"
 	"github.com/guttenbergovitz/angry-turnip/internal/types"
 )
 
@@ -359,5 +360,74 @@ func TestEnrichThreatIntelRunsInParallel(t *testing.T) {
 
 	if elapsed >= 110*time.Millisecond {
 		t.Errorf("expected KEV and EPSS to run in parallel (~60ms), took %v", elapsed)
+	}
+}
+
+type stubBatchVulnSource struct {
+	hitsByPkg   map[string]bool
+	batchCalls  int
+	singleCalls int
+	batchErr    error
+}
+
+func (s *stubBatchVulnSource) CheckBatchWithContext(_ context.Context, pkgs []osv.PackageQuery) ([]bool, error) {
+	s.batchCalls++
+	if s.batchErr != nil {
+		return nil, s.batchErr
+	}
+	hits := make([]bool, len(pkgs))
+	for i, p := range pkgs {
+		hits[i] = s.hitsByPkg[p.Name+"@"+p.Version]
+	}
+	return hits, nil
+}
+
+func (s *stubBatchVulnSource) QueryWithEcosystemContext(_ context.Context, pkg, version string, _ types.Ecosystem) ([]types.Vulnerability, error) {
+	s.singleCalls++
+	if s.hitsByPkg[pkg+"@"+version] {
+		return []types.Vulnerability{{ID: "CVE-2024-9999", Severity: types.High}}, nil
+	}
+	return nil, nil
+}
+
+func TestScanGraphWithBatchPreFilterSkipsCleanPackages(t *testing.T) {
+	graph := types.NewDependencyGraph()
+	graph.Ecosystem = types.EcosystemNPM
+	n1 := graph.AddNode("express", "4.18.0", types.Production, true)
+	n2 := graph.AddNode("lodash", "4.17.21", types.Production, true)
+	n3 := graph.AddNode("chalk", "5.3.0", types.Production, true)
+	graph.Root = []string{n1.Name + "@" + n1.Version, n2.Name + "@" + n2.Version, n3.Name + "@" + n3.Version}
+	graph.CalculateDepths()
+
+	src := &stubBatchVulnSource{
+		hitsByPkg: map[string]bool{"express@4.18.0": true},
+	}
+
+	result := scanGraphWithBatch(
+		context.Background(),
+		"/tmp/project",
+		"package-lock.json",
+		"hash",
+		graph,
+		lockfile.NPMLock,
+		false,
+		nil,
+		src,
+		func(ctx context.Context, node *types.DependencyNode, _ string) ([]types.Vulnerability, error) {
+			return src.QueryWithEcosystemContext(ctx, node.Name, node.Version, graph.Ecosystem)
+		},
+	)
+
+	if src.batchCalls != 1 {
+		t.Errorf("batchCalls = %d, want 1", src.batchCalls)
+	}
+	if src.singleCalls != 1 {
+		t.Errorf("singleCalls = %d, want 1 (clean packages must skip per-package query)", src.singleCalls)
+	}
+	if result.Coverage.ScannedPackages != 3 || result.Coverage.FailedPackages != 0 {
+		t.Errorf("Coverage = %+v, want 3 scanned and 0 failed", result.Coverage)
+	}
+	if result.TotalVulns != 1 {
+		t.Errorf("TotalVulns = %d, want 1", result.TotalVulns)
 	}
 }

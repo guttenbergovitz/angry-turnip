@@ -20,6 +20,13 @@ type VulnerabilitySource interface {
 	QueryWithEcosystemContext(ctx context.Context, pkg, version string, ecosystem types.Ecosystem) ([]types.Vulnerability, error)
 }
 
+// BatchVulnerabilityChecker optionally pre-filters a batch of packages via a lightweight
+// batch endpoint (such as OSV POST /v1/querybatch) to identify which packages have
+// advisory hits before per-package full record retrieval.
+type BatchVulnerabilityChecker interface {
+	CheckBatchWithContext(ctx context.Context, pkgs []osv.PackageQuery) ([]bool, error)
+}
+
 // CVEEnricher fetches authoritative CVE metadata (such as NVD) by CVE identifier.
 type CVEEnricher interface {
 	QueryCVE(cveID string) (*types.Vulnerability, error)

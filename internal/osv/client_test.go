@@ -95,13 +95,20 @@ func TestBatchQuery(t *testing.T) {
 		{"lodash", "4.17.21"},
 	}
 
+	var batchCalls, singleCalls int
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		io.WriteString(w, `{"vulns": []}`)
+		if r.URL.Path == "/v1/querybatch" {
+			batchCalls++
+			io.WriteString(w, `{"results":[{"vulns":[{"id":"CVE-2024-1234"}]},{"vulns":[]}]}`)
+			return
+		}
+		singleCalls++
+		io.WriteString(w, `{"vulns":[{"id":"CVE-2024-1234","summary":"test vuln","severity":"high"}]}`)
 	}))
 	defer server.Close()
 
-	client := New(server.URL, 10)
+	client := New(server.URL+"/v1/query", 10)
 	results, err := client.BatchQuery(pkgs)
 	if err != nil {
 		t.Errorf("BatchQuery() error = %v", err)
@@ -109,6 +116,18 @@ func TestBatchQuery(t *testing.T) {
 	}
 	if len(results) != len(pkgs) {
 		t.Errorf("results count: got %d, want %d", len(results), len(pkgs))
+	}
+	if batchCalls != 1 {
+		t.Errorf("expected 1 batch call, got %d", batchCalls)
+	}
+	if singleCalls != 1 {
+		t.Errorf("expected 1 single query call for hit package only, got %d", singleCalls)
+	}
+	if len(results["express@4.18.0"]) != 1 {
+		t.Errorf("expected 1 vuln for express@4.18.0, got %d", len(results["express@4.18.0"]))
+	}
+	if len(results["lodash@4.17.21"]) != 0 {
+		t.Errorf("expected 0 vulns for lodash@4.17.21, got %d", len(results["lodash@4.17.21"]))
 	}
 }
 

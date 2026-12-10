@@ -191,7 +191,7 @@ func (s *Scanner) Scan(ctx context.Context, absPath, lockFile string, lockType l
 		return vulns, nil
 	}
 
-	result := scanGraph(ctx, absPath, lockFile, lockHash, graph, lockType, skipDevDeps, reporter, scanFn)
+	result := scanGraphWithBatch(ctx, absPath, lockFile, lockHash, graph, lockType, skipDevDeps, reporter, s.VulnSource, scanFn)
 	if enrichedCount.Load() > 0 {
 		emitStage(reporter, ScanEvent{
 			Stage:   StageEnrichment,
@@ -546,6 +546,19 @@ func scanGraph(
 	reporter ProgressReporter,
 	scanFn ScanFunc,
 ) *types.ScanResult {
+	return scanGraphWithBatch(ctx, projectPath, lockFile, lockHash, graph, lockType, skipDevDeps, reporter, nil, scanFn)
+}
+
+func scanGraphWithBatch(
+	ctx context.Context,
+	projectPath, lockFile, lockHash string,
+	graph *types.DependencyGraph,
+	lockType lockfile.LockFileType,
+	skipDevDeps bool,
+	reporter ProgressReporter,
+	vulnSource VulnerabilitySource,
+	scanFn ScanFunc,
+) *types.ScanResult {
 	nodeKeys := make([]string, 0, len(graph.Nodes))
 	for key := range graph.Nodes {
 		nodeKeys = append(nodeKeys, key)
@@ -599,8 +612,58 @@ func scanGraph(
 		Message: fmt.Sprintf("Scanning %d package(s) across %d worker(s)", nodesToScan, numWorkers),
 	})
 
+	// Optional batch pre-filter via OSV POST /v1/querybatch: packages confirmed clean in the
+	// batch response are marked StatusScanned immediately, and only packages with hits (or all
+	// packages if the batch check fails) are dispatched to the per-package worker pool.
+	// ponytail: /v1/querybatch pre-filter + per-hit /v1/query, upgrade to /v1/vulns/<id> cache if duplicate advisory fetches dominate latency
+	nodesForWorkerPool := nodesToScanList
+	preScannedCount := 0
+	if batchChecker, ok := vulnSource.(BatchVulnerabilityChecker); ok && len(nodesToScanList) > 0 {
+		batchQueries := make([]osv.PackageQuery, len(nodesToScanList))
+		for i, node := range nodesToScanList {
+			batchQueries[i] = osv.PackageQuery{
+				Name:      node.Name,
+				Version:   node.Version,
+				Ecosystem: graph.Ecosystem,
+			}
+		}
+		batchCtx, batchCancel := context.WithTimeout(ctx, 20*time.Second)
+		hits, batchErr := batchChecker.CheckBatchWithContext(batchCtx, batchQueries)
+		batchCancel()
+		if batchErr == nil && len(hits) == len(nodesToScanList) {
+			filtered := make([]*types.DependencyNode, 0, len(nodesToScanList))
+			for i, node := range nodesToScanList {
+				if hits[i] {
+					filtered = append(filtered, node)
+				} else {
+					node.ScanStatus = types.StatusScanned
+					node.ScanError = ""
+					node.Vulnerabilities = nil
+					preScannedCount++
+				}
+			}
+			nodesForWorkerPool = filtered
+			if preScannedCount > 0 {
+				if reporter != nil {
+					reporter.Progress(preScannedCount, nodesToScan, "OSV batch check completed", 0)
+				}
+				emitStage(reporter, ScanEvent{
+					Stage:   StageSCA,
+					Status:  StageRunning,
+					Current: preScannedCount,
+					Total:   intPtr(nodesToScan),
+					Queued:  len(nodesForWorkerPool),
+					Skipped: skippedCount,
+					Workers: numWorkers,
+					Message: fmt.Sprintf("Batch check cleared %d package(s); fetching details for %d hit(s)", preScannedCount, len(nodesForWorkerPool)),
+				})
+			}
+		}
+	}
+
 	var totalVulns atomic.Int32
 	var processed atomic.Int32
+	processed.Store(int32(preScannedCount))
 	var activeWorkers atomic.Int32
 	var failedCount atomic.Int32
 	var resultMu sync.Mutex
@@ -681,7 +744,7 @@ func scanGraph(
 
 	pool.Start()
 
-	for _, node := range nodesToScanList {
+	for _, node := range nodesForWorkerPool {
 		nodeKey := node.Name + "@" + node.Version
 		if !pool.Submit(ScanJob{
 			Node:    node,

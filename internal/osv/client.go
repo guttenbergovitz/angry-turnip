@@ -101,19 +101,34 @@ type QueryResponse struct {
 	} `json:"vulns"`
 }
 
-// Query retrieves vulnerabilities for an npm package from OSV API.
-func (c *Client) Query(pkg, version string) ([]types.Vulnerability, error) {
-	return c.QueryWithEcosystem(pkg, version, types.EcosystemNPM)
+// QueryBatchRequest represents a batch query request to POST /v1/querybatch.
+type QueryBatchRequest struct {
+	Queries []QueryRequest `json:"queries"`
 }
 
-// QueryWithEcosystem retrieves vulnerabilities for a package in a given ecosystem from OSV API.
-func (c *Client) QueryWithEcosystem(pkg, version string, ecosystem types.Ecosystem) ([]types.Vulnerability, error) {
-	return c.QueryWithEcosystemContext(context.Background(), pkg, version, ecosystem)
+// QueryBatchResult represents a single result entry from POST /v1/querybatch.
+type QueryBatchResult struct {
+	Vulns []struct {
+		ID       string `json:"id"`
+		Modified string `json:"modified"`
+	} `json:"vulns"`
 }
 
-func (c *Client) QueryWithEcosystemContext(ctx context.Context, pkg, version string, ecosystem types.Ecosystem) ([]types.Vulnerability, error) {
-	req := QueryRequest{}
+// QueryBatchResponse represents the response from POST /v1/querybatch.
+type QueryBatchResponse struct {
+	Results []QueryBatchResult `json:"results"`
+}
 
+// PackageQuery identifies a single package version in an ecosystem for batch querying.
+type PackageQuery struct {
+	Name      string
+	Version   string
+	Ecosystem types.Ecosystem
+}
+
+const maxOSVBatchSize = 1000
+
+func buildPackagePURL(pkg, version string, ecosystem types.Ecosystem) string {
 	purlType := "npm"
 	switch ecosystem {
 	case types.EcosystemPyPI:
@@ -130,17 +145,40 @@ func (c *Client) QueryWithEcosystemContext(ctx context.Context, pkg, version str
 		purlType = "npm"
 	}
 
-	// Build PURL - handle scoped npm packages (@scope/name) and Maven groupId:artifactId coordinates
 	purl := pkg
 	if ecosystem == types.EcosystemMaven {
 		if groupID, artifactID, ok := strings.Cut(pkg, ":"); ok {
 			purl = groupID + "/" + artifactID
 		}
 	} else if strings.HasPrefix(pkg, "@") {
-		// Scoped package - @ in scope part needs encoding in PURL
 		purl = strings.ReplaceAll(pkg, "@", "%40")
 	}
-	req.Package.PURL = fmt.Sprintf("pkg:%s/%s@%s", purlType, purl, version)
+	return fmt.Sprintf("pkg:%s/%s@%s", purlType, purl, version)
+}
+
+func (c *Client) batchEndpoint() string {
+	if strings.HasSuffix(c.endpoint, "/v1/query") {
+		return strings.TrimSuffix(c.endpoint, "/v1/query") + "/v1/querybatch"
+	}
+	if strings.HasSuffix(c.endpoint, "/v1/querybatch") {
+		return c.endpoint
+	}
+	return strings.TrimRight(c.endpoint, "/") + "/v1/querybatch"
+}
+
+// Query retrieves vulnerabilities for an npm package from OSV API.
+func (c *Client) Query(pkg, version string) ([]types.Vulnerability, error) {
+	return c.QueryWithEcosystem(pkg, version, types.EcosystemNPM)
+}
+
+// QueryWithEcosystem retrieves vulnerabilities for a package in a given ecosystem from OSV API.
+func (c *Client) QueryWithEcosystem(pkg, version string, ecosystem types.Ecosystem) ([]types.Vulnerability, error) {
+	return c.QueryWithEcosystemContext(context.Background(), pkg, version, ecosystem)
+}
+
+func (c *Client) QueryWithEcosystemContext(ctx context.Context, pkg, version string, ecosystem types.Ecosystem) ([]types.Vulnerability, error) {
+	req := QueryRequest{}
+	req.Package.PURL = buildPackagePURL(pkg, version, ecosystem)
 
 	reqBody, err := json.Marshal(req)
 	if err != nil {
@@ -278,18 +316,102 @@ func (c *Client) QueryWithEcosystemContext(ctx context.Context, pkg, version str
 	return vulns, nil
 }
 
-// BatchQuery queries multiple packages and returns vulnerabilities indexed by package@version.
+// CheckBatchWithContext queries POST /v1/querybatch in chunks of up to 1,000 packages
+// and returns a boolean slice aligned with pkgs indicating which packages have at least
+// one OSV advisory hit.
+func (c *Client) CheckBatchWithContext(ctx context.Context, pkgs []PackageQuery) ([]bool, error) {
+	if len(pkgs) == 0 {
+		return nil, nil
+	}
+
+	hits := make([]bool, len(pkgs))
+	endpoint := c.batchEndpoint()
+
+	for start := 0; start < len(pkgs); start += maxOSVBatchSize {
+		end := start + maxOSVBatchSize
+		if end > len(pkgs) {
+			end = len(pkgs)
+		}
+		chunk := pkgs[start:end]
+
+		batchReq := QueryBatchRequest{
+			Queries: make([]QueryRequest, len(chunk)),
+		}
+		for i, p := range chunk {
+			batchReq.Queries[i].Package.PURL = buildPackagePURL(p.Name, p.Version, p.Ecosystem)
+		}
+
+		reqBody, err := json.Marshal(batchReq)
+		if err != nil {
+			return nil, fmt.Errorf("marshal batch request: %w", err)
+		}
+
+		httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(reqBody))
+		if err != nil {
+			return nil, fmt.Errorf("create batch request: %w", err)
+		}
+		httpReq.Header.Set("Content-Type", "application/json")
+
+		resp, err := c.httpClient.Do(httpReq)
+		if err != nil {
+			return nil, fmt.Errorf("query OSV batch: %w", err)
+		}
+
+		if resp.StatusCode != http.StatusOK {
+			body, _ := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			return nil, fmt.Errorf("OSV batch API error: %d %s", resp.StatusCode, string(body))
+		}
+
+		var batchResp QueryBatchResponse
+		decErr := json.NewDecoder(resp.Body).Decode(&batchResp)
+		resp.Body.Close()
+		if decErr != nil {
+			return nil, fmt.Errorf("decode batch response: %w", decErr)
+		}
+
+		if len(batchResp.Results) != len(chunk) {
+			return nil, fmt.Errorf("OSV batch response length mismatch: got %d, want %d", len(batchResp.Results), len(chunk))
+		}
+
+		for i, res := range batchResp.Results {
+			hits[start+i] = len(res.Vulns) > 0
+		}
+	}
+
+	return hits, nil
+}
+
+// BatchQuery queries multiple npm packages via /v1/querybatch pre-filtering and returns
+// full vulnerabilities indexed by package@version.
 func (c *Client) BatchQuery(pkgs []struct {
 	name    string
 	version string
 }) (map[string][]types.Vulnerability, error) {
-	results := make(map[string][]types.Vulnerability)
+	results := make(map[string][]types.Vulnerability, len(pkgs))
+	if len(pkgs) == 0 {
+		return results, nil
+	}
 
-	for _, pkg := range pkgs {
+	queries := make([]PackageQuery, len(pkgs))
+	for i, pkg := range pkgs {
+		queries[i] = PackageQuery{
+			Name:      pkg.name,
+			Version:   pkg.version,
+			Ecosystem: types.EcosystemNPM,
+		}
+	}
+
+	hits, batchErr := c.CheckBatchWithContext(context.Background(), queries)
+
+	for i, pkg := range pkgs {
 		key := fmt.Sprintf("%s@%s", pkg.name, pkg.version)
+		if batchErr == nil && i < len(hits) && !hits[i] {
+			results[key] = []types.Vulnerability{}
+			continue
+		}
 		vulns, err := c.Query(pkg.name, pkg.version)
 		if err != nil {
-			// Continue on error, mark as empty but don't fail
 			vulns = []types.Vulnerability{}
 		}
 		results[key] = vulns

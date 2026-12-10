@@ -52,10 +52,23 @@ All lock file types now parse to full dependency graphs with edges.
 
 ### 4. Vulnerability Discovery (OSV)
 
-For each unique package@version:
+First, resolved packages are pre-filtered in chunks of up to 1,000 PURLs:
 
 ```
-osv.Query(name, version)
+osv.CheckBatchWithContext(ctx, pkgs)
+  ↓
+POST https://api.osv.dev/v1/querybatch
+  {
+    "queries": [{"package": {"purl": "pkg:npm/express@4.18.0"}}, ...]
+  }
+  ↓
+Packages with empty vulns[] are marked StatusScanned immediately
+```
+
+For each package with at least one hit (or all packages if the batch pre-filter fails):
+
+```
+osv.QueryWithEcosystemContext(ctx, name, version, ecosystem)
   ↓
 POST https://api.osv.dev/v1/query
   {
@@ -65,8 +78,6 @@ POST https://api.osv.dev/v1/query
 Parse response vulnerabilities
   ↓
 Extract: ID, Summary, Severity, CVSS, References
-  ↓
-Sleep 10ms (rate limiting)
 ```
 
 Primary vulnerability source. Returns both CVE-* and GHSA-* IDs.
