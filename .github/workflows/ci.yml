@@ -30,3 +30,6 @@ jobs:
 
       - name: Build atnp binary
         run: go build -o atnp ./cmd/atnp
+
+      - name: Dogfood atnp CI gate
+        run: ./atnp ci .
