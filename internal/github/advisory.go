@@ -116,7 +116,7 @@ func (c *Client) QueryGHSA(ghsaID string) (*types.Vulnerability, error) {
 // queryGHSAWithoutAuth tries to fetch GHSA from public API endpoint
 func (c *Client) queryGHSAWithoutAuth(ghsaID string) (*types.Vulnerability, error) {
 	// GitHub Security Advisories are public, try REST API
-	url := fmt.Sprintf("https://api.github.com/advisories/%s", ghsaID)
+	url := fmt.Sprintf("%s/advisories/%s", strings.TrimRight(c.endpoint, "/"), ghsaID)
 
 	req, err := http.NewRequest("GET", url, nil)
 	if err != nil {
