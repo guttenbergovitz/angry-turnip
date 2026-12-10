@@ -226,29 +226,45 @@ func (s *Scanner) Scan(ctx context.Context, absPath, lockFile string, lockType l
 func (s *Scanner) enrichVulnerability(ctx context.Context, vuln *types.Vulnerability, node *types.DependencyNode) {
 	originalCVSS := vuln.CVSSScore
 
-	// 1. Try NVD API for CVE-* IDs when configured, coordinated through the global rate limiter.
+	// 1. Try NVD API for CVE-* IDs when configured, coordinated through the global rate limiter and per-Scanner cache.
 	if vuln.CVEID != "" && strings.HasPrefix(vuln.CVEID, "CVE-") && s.NVDEnabled && s.CVEEnricher != nil {
-		if err := s.NVDLimiter.Wait(ctx); err == nil {
-			nvdVuln, err := s.CVEEnricher.QueryCVE(vuln.CVEID)
-			if err == nil && nvdVuln != nil {
-				vuln.CVETitle = nvdVuln.CVETitle
-				vuln.CVEDescription = nvdVuln.CVEDescription
-				if nvdVuln.CVESeverity != "" && nvdVuln.CVESeverity != types.Unknown {
-					vuln.CVESeverity = types.NormaliseSeverity(nvdVuln.CVESeverity)
-					vuln.Severity = vuln.CVESeverity
-				}
-				if nvdVuln.CVSSScore > 0 {
-					vuln.CVSSScore = nvdVuln.CVSSScore
-					vuln.CVSSVector = nvdVuln.CVSSVector
-				}
+		var nvdVuln *types.Vulnerability
+		if cached, ok := s.cveCache.Load(vuln.CVEID); ok {
+			nvdVuln, _ = cached.(*types.Vulnerability)
+		} else if err := s.NVDLimiter.Wait(ctx); err == nil {
+			fetched, err := s.CVEEnricher.QueryCVE(vuln.CVEID)
+			if err == nil && fetched != nil {
+				s.cveCache.Store(vuln.CVEID, fetched)
+				nvdVuln = fetched
+			}
+		}
+		if nvdVuln != nil {
+			vuln.CVETitle = nvdVuln.CVETitle
+			vuln.CVEDescription = nvdVuln.CVEDescription
+			if nvdVuln.CVESeverity != "" && nvdVuln.CVESeverity != types.Unknown {
+				vuln.CVESeverity = types.NormaliseSeverity(nvdVuln.CVESeverity)
+				vuln.Severity = vuln.CVESeverity
+			}
+			if nvdVuln.CVSSScore > 0 {
+				vuln.CVSSScore = nvdVuln.CVSSScore
+				vuln.CVSSVector = nvdVuln.CVSSVector
 			}
 		}
 	}
 
-	// 2. If still no CVSS and it is a GHSA-*, try GitHub Security Advisories API.
+	// 2. If still no CVSS and it is a GHSA-*, try GitHub Security Advisories API (cached per GHSA ID).
 	if vuln.CVSSScore == 0 && strings.HasPrefix(vuln.ID, "GHSA-") && s.GHSAEnricher != nil {
-		ghsaVuln, err := s.GHSAEnricher.QueryGHSA(vuln.ID)
-		if err == nil && ghsaVuln != nil && ghsaVuln.CVSSScore > 0 {
+		var ghsaVuln *types.Vulnerability
+		if cached, ok := s.ghsaCache.Load(vuln.ID); ok {
+			ghsaVuln, _ = cached.(*types.Vulnerability)
+		} else {
+			fetched, err := s.GHSAEnricher.QueryGHSA(vuln.ID)
+			if err == nil && fetched != nil {
+				s.ghsaCache.Store(vuln.ID, fetched)
+				ghsaVuln = fetched
+			}
+		}
+		if ghsaVuln != nil && ghsaVuln.CVSSScore > 0 {
 			vuln.CVSSScore = ghsaVuln.CVSSScore
 			vuln.CVSSVector = ghsaVuln.CVSSVector
 			if vuln.CVETitle == "" {

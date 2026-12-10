@@ -12,6 +12,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **OSV Batch Pre-Filtering (`internal/osv`, `internal/scan`)**
   - Implemented `POST /v1/querybatch` batching (`CheckBatchWithContext`, up to 1,000 PURLs per chunk) in `internal/osv/client.go` and wired `BatchVulnerabilityChecker` into `internal/scan/orchestrator.go`.
   - Clean packages confirmed by `/v1/querybatch` are marked `scanned` immediately without per-package `/v1/query` round-trips; full advisory fetching runs only for packages with hits (with automatic fallback to full per-package queries if the batch request fails).
+- **NVD & GHSA Enrichment Deduplication (`internal/scan`)**
+  - Added per-`Scanner` in-memory caching (`cveCache`, `ghsaCache`) in `enrichVulnerability` so duplicate CVE/GHSA advisories shared across multiple packages do not repeat network round-trips or consume extra NVD rate-limiter slots.
+- **Upstream Client & License Extraction Test Suites (`internal/nvd`, `internal/github`, `internal/npm`, `internal/license`)**
+  - Added `httptest` unit suites for `internal/nvd` (`QueryCVE`, `parseSeverity`), `internal/github` (`QueryGHSA` GraphQL + REST fallback), and `internal/npm` (`GetReleaseDate`), plus lockfile license extraction tests (`package-lock.json`, `composer.lock`, `AnalyzeResultLicenses`) in `internal/license/license_test.go`.
 - **pnpm Lockfile Unit Test Suite (`internal/lockfile/parse_pnpm_test.go`)**
   - Added dedicated unit tests covering pnpm v6 (`importers`, scoped packages, parenthesized peer suffixes) and pnpm v9 (`_` peer suffixes, root dependencies, and transitive graph paths).
 - **CI Dogfooding (`.github/workflows/ci.yml`)**
@@ -22,12 +26,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **GitHub Advisory REST Fallback Endpoint (`internal/github/advisory.go`)**
+  - Fixed `queryGHSAWithoutAuth` to use `c.endpoint` instead of hardcoding `https://api.github.com`.
 - **pnpm v9 Root Peer Dependency Matching (`internal/lockfile/parse_pnpm.go`)**
   - Normalized `_` peer dependency suffixes on root `dependencies`/`devDependencies` entries so pnpm v9 direct dependencies with peer suffixes are properly marked `Direct: true` at depth `0`.
 - **Toolchain Alignment (`mise.toml`)**
   - Aligned `mise.toml` Go version to `1.27` to match `go.mod`, `Dockerfile`, and `flake.nix`.
 - **Changelog Release Comparison Links (`CHANGELOG.md`)**
   - Updated footer release comparison links from legacy `vigil-cli` (`v2.2.3`) to `github.com/guttenbergovitz/angry-turnip` (`v2.3.0`–`v2.9.1`).
+
+### Removed
+
+- **Dead Upstream Client Methods (`internal/nvd`, `internal/github`)**
+  - Removed unused `QueryCPE` from `internal/nvd/client.go` and unused `AlertResponse` / `QueryAlertsForRepo` from `internal/github/client.go`.
 
 ## [2.9.1] - 2026-11-22
 

@@ -431,3 +431,70 @@ func TestScanGraphWithBatchPreFilterSkipsCleanPackages(t *testing.T) {
 		t.Errorf("TotalVulns = %d, want 1", result.TotalVulns)
 	}
 }
+
+type countingCVEEnricher struct {
+	calls int
+	vuln  *types.Vulnerability
+}
+
+func (c *countingCVEEnricher) QueryCVE(_ string) (*types.Vulnerability, error) {
+	c.calls++
+	return c.vuln, nil
+}
+
+type countingGHSAEnricher struct {
+	calls int
+	vuln  *types.Vulnerability
+}
+
+func (g *countingGHSAEnricher) QueryGHSA(_ string) (*types.Vulnerability, error) {
+	g.calls++
+	return g.vuln, nil
+}
+
+func TestEnrichVulnerabilityDeduplicatesNVDAndGHSALookups(t *testing.T) {
+	nvdStub := &countingCVEEnricher{
+		vuln: &types.Vulnerability{
+			CVEID:       "CVE-2026-1000",
+			CVETitle:    "NVD Title",
+			CVESeverity: types.Critical,
+			CVSSScore:   9.8,
+		},
+	}
+	ghsaStub := &countingGHSAEnricher{
+		vuln: &types.Vulnerability{
+			ID:        "GHSA-aaaa-bbbb-cccc",
+			Summary:   "GHSA Title",
+			Severity:  types.High,
+			CVSSScore: 8.2,
+		},
+	}
+
+	scanner := &Scanner{
+		CVEEnricher:  nvdStub,
+		GHSAEnricher: ghsaStub,
+		NVDEnabled:   true,
+	}
+	node := &types.DependencyNode{Name: "pkg", Version: "1.0.0", Type: types.Production, Depth: 0}
+
+	for i := 0; i < 3; i++ {
+		vCVE := types.Vulnerability{ID: "GHSA-1111", CVEID: "CVE-2026-1000"}
+		scanner.enrichVulnerability(context.Background(), &vCVE, node)
+		if vCVE.CVSSScore != 9.8 || vCVE.Severity != types.Critical {
+			t.Fatalf("iter %d: unexpected CVE enrichment: %+v", i, vCVE)
+		}
+
+		vGHSA := types.Vulnerability{ID: "GHSA-aaaa-bbbb-cccc"}
+		scanner.enrichVulnerability(context.Background(), &vGHSA, node)
+		if vGHSA.CVSSScore != 8.2 || vGHSA.Severity != types.High {
+			t.Fatalf("iter %d: unexpected GHSA enrichment: %+v", i, vGHSA)
+		}
+	}
+
+	if nvdStub.calls != 1 {
+		t.Errorf("QueryCVE calls = %d, want 1 (cached after first lookup)", nvdStub.calls)
+	}
+	if ghsaStub.calls != 1 {
+		t.Errorf("QueryGHSA calls = %d, want 1 (cached after first lookup)", ghsaStub.calls)
+	}
+}

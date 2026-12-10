@@ -105,6 +105,10 @@ type Scanner struct {
 	ReleaseDates ReleaseDateFetcher
 	NVDLimiter   *RateLimiter
 	NVDEnabled   bool
+
+	// ponytail: sync.Map in-memory cache per Scanner, upgrade to singleflight if simultaneous duplicate hits contend
+	cveCache  sync.Map // string -> *types.Vulnerability
+	ghsaCache sync.Map // string -> *types.Vulnerability
 }
 
 // DefaultScanner constructs a Scanner configured with standard upstream clients and environment variables.
