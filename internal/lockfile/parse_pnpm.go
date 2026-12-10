@@ -253,8 +253,11 @@ func ParsePnpmLockGraph(r io.Reader) (*types.DependencyGraph, error) {
 				continue
 			}
 
-			// Handle "version(peers)" format in dependencies
+			// Handle "version(peers)" and "version_peer@ver" formats in dependencies
 			if idx := strings.Index(version, "("); idx > 0 {
+				version = version[:idx]
+			}
+			if idx := strings.Index(version, "_"); idx > 0 {
 				version = version[:idx]
 			}
 
