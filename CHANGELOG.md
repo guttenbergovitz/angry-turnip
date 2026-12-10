@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Agentic Tooling, Beads Issue Tracking & Project Skills (`AGENTS.md`, `.agents/skills/`, `.beads/`)**
+  - Initialized Beads (`bd`) local Dolt issue tracker and consolidated agent instructions into a single `AGENTS.md` enforcing `rtk` (Rust Token Killer), `caveman`, `ponytail`, GitFlow, Conventional Commits, and documentation/changelog sync.
+  - Added domain-specific project skills (`atnp-lockfile-parser`, `atnp-policy-evidence`, `atnp-tui-dev`) alongside `beads`, `caveman`, and `ponytail` (`ponytail`, `ponytail-review`, `ponytail-audit`, `ponytail-debt`, `ponytail-help`).
+
+### Fixed
+
+- **Changelog Release Comparison Links (`CHANGELOG.md`)**
+  - Updated footer release comparison links from legacy `vigil-cli` (`v2.2.3`) to `github.com/guttenbergovitz/angry-turnip` (`v2.3.0`–`v2.9.1`).
+
 ## [2.9.1] - 2026-11-22
 
 ### Fixed
@@ -532,13 +543,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Release gate recommendations
 - CI/CD integration with configurable failure thresholds
 
-[Unreleased]: https://github.com/guttenbergovitz/vigil-cli/compare/v2.2.3...HEAD
-[2.2.3]: https://github.com/guttenbergovitz/vigil-cli/releases/tag/v2.2.3
-[2.2.2]: https://github.com/guttenbergovitz/vigil-cli/releases/tag/v2.2.2
-[2.2.1]: https://github.com/guttenbergovitz/vigil-cli/releases/tag/v2.2.1
-[2.2.0]: https://github.com/guttenbergovitz/vigil-cli/releases/tag/v2.2.0
-[2.1.0]: https://github.com/guttenbergovitz/vigil-cli/releases/tag/v2.1.0
-[2.0.0]: https://github.com/guttenbergovitz/vigil-cli/releases/tag/v2.0.0
-[1.6.0]: https://github.com/guttenbergovitz/vigil-cli/releases/tag/v1.6.0
-[1.1.0]: https://github.com/guttenbergovitz/vigil-cli/releases/tag/v1.1.0
-[1.0.0]: https://github.com/guttenbergovitz/vigil-cli/releases/tag/v1.0.0
+[Unreleased]: https://github.com/guttenbergovitz/angry-turnip/compare/v2.9.1...HEAD
+[2.9.1]: https://github.com/guttenbergovitz/angry-turnip/compare/v2.9.0...v2.9.1
+[2.9.0]: https://github.com/guttenbergovitz/angry-turnip/compare/v2.8.0...v2.9.0
+[2.8.0]: https://github.com/guttenbergovitz/angry-turnip/compare/v2.7.1...v2.8.0
+[2.7.1]: https://github.com/guttenbergovitz/angry-turnip/compare/v2.7.0...v2.7.1
+[2.7.0]: https://github.com/guttenbergovitz/angry-turnip/compare/v2.6.1...v2.7.0
+[2.6.1]: https://github.com/guttenbergovitz/angry-turnip/compare/v2.6.0...v2.6.1
+[2.6.0]: https://github.com/guttenbergovitz/angry-turnip/compare/v2.5.0...v2.6.0
+[2.5.0]: https://github.com/guttenbergovitz/angry-turnip/compare/v2.4.0...v2.5.0
+[2.4.0]: https://github.com/guttenbergovitz/angry-turnip/compare/v2.3.0...v2.4.0
+[2.3.0]: https://github.com/guttenbergovitz/angry-turnip/compare/v2.2.2...v2.3.0
+[2.2.2]: https://github.com/guttenbergovitz/angry-turnip/releases/tag/v2.2.2
+[2.2.1]: https://github.com/guttenbergovitz/angry-turnip/releases/tag/v2.2.1
+[2.2.0]: https://github.com/guttenbergovitz/angry-turnip/releases/tag/v2.2.0
+[2.1.0]: https://github.com/guttenbergovitz/angry-turnip/releases/tag/v2.1.0
+[2.0.0]: https://github.com/guttenbergovitz/angry-turnip/releases/tag/v2.0.0
+[1.6.0]: https://github.com/guttenbergovitz/angry-turnip/releases/tag/v1.6.0
+[1.1.0]: https://github.com/guttenbergovitz/angry-turnip/releases/tag/v1.1.0
+[1.0.0]: https://github.com/guttenbergovitz/angry-turnip/releases/tag/v1.0.0
