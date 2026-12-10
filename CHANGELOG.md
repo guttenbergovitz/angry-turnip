@@ -9,12 +9,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **OSV Batch Pre-Filtering (`internal/osv`, `internal/scan`)**
+  - Implemented `POST /v1/querybatch` batching (`CheckBatchWithContext`, up to 1,000 PURLs per chunk) in `internal/osv/client.go` and wired `BatchVulnerabilityChecker` into `internal/scan/orchestrator.go`.
+  - Clean packages confirmed by `/v1/querybatch` are marked `scanned` immediately without per-package `/v1/query` round-trips; full advisory fetching runs only for packages with hits (with automatic fallback to full per-package queries if the batch request fails).
+- **pnpm Lockfile Unit Test Suite (`internal/lockfile/parse_pnpm_test.go`)**
+  - Added dedicated unit tests covering pnpm v6 (`importers`, scoped packages, parenthesized peer suffixes) and pnpm v9 (`_` peer suffixes, root dependencies, and transitive graph paths).
+- **CI Dogfooding (`.github/workflows/ci.yml`)**
+  - Added `./atnp ci .` self-scan step to the GitHub Actions verification workflow.
 - **Agentic Tooling, Beads Issue Tracking & Project Skills (`AGENTS.md`, `.agents/skills/`, `.beads/`)**
   - Initialized Beads (`bd`) local Dolt issue tracker and consolidated agent instructions into a single `AGENTS.md` enforcing `rtk` (Rust Token Killer), `caveman`, `ponytail`, GitFlow, Conventional Commits, and documentation/changelog sync.
   - Added domain-specific project skills (`atnp-lockfile-parser`, `atnp-policy-evidence`, `atnp-tui-dev`) alongside `beads`, `caveman`, and `ponytail` (`ponytail`, `ponytail-review`, `ponytail-audit`, `ponytail-debt`, `ponytail-help`).
 
 ### Fixed
 
+- **pnpm v9 Root Peer Dependency Matching (`internal/lockfile/parse_pnpm.go`)**
+  - Normalized `_` peer dependency suffixes on root `dependencies`/`devDependencies` entries so pnpm v9 direct dependencies with peer suffixes are properly marked `Direct: true` at depth `0`.
+- **Toolchain Alignment (`mise.toml`)**
+  - Aligned `mise.toml` Go version to `1.27` to match `go.mod`, `Dockerfile`, and `flake.nix`.
 - **Changelog Release Comparison Links (`CHANGELOG.md`)**
   - Updated footer release comparison links from legacy `vigil-cli` (`v2.2.3`) to `github.com/guttenbergovitz/angry-turnip` (`v2.3.0`–`v2.9.1`).
 
