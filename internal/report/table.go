@@ -20,7 +20,7 @@ func TableWithVerdict(result *types.ScanResult, verdict *GateVerdict, out io.Wri
 			result.Coverage.FailedPackages, result.Coverage.TotalPackages)
 	}
 
-	if result.TotalVulns == 0 {
+	if result.TotalVulns == 0 && verdict == nil {
 		if result.Coverage.FailedPackages > 0 {
 			fmt.Fprintf(out, "No vulnerabilities reported for scanned packages, but scan coverage is incomplete.\n")
 			return nil
@@ -32,6 +32,12 @@ func TableWithVerdict(result *types.ScanResult, verdict *GateVerdict, out io.Wri
 	entries := processVulnerabilities(result)
 	bySeverity := groupBySeverity(entries)
 	gate, gateReasons := formatGateVerdict(verdict, result, entries)
+
+	if result.TotalVulns == 0 {
+		fmt.Fprintf(out, "\n")
+		writeTableSummary(out, result, entries, gate, gateReasons)
+		return nil
+	}
 
 	fmt.Fprintf(out, "\n")
 	writeTableHeader(out)

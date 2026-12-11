@@ -88,6 +88,9 @@ type QueryResponse struct {
 			URL  string `json:"url"`
 		} `json:"references"`
 		Affected []struct {
+			Package struct {
+				Name string `json:"name"`
+			} `json:"package"`
 			Ranges []struct {
 				Events []struct {
 					Fixed string `json:"fixed"`
@@ -305,12 +308,34 @@ func (c *Client) QueryWithEcosystemContext(ctx context.Context, pkg, version str
 
 		var fixedVersions []string
 		seenFixed := make(map[string]bool)
+		matchedAffected := false
+		hasAffectedPackage := false
 		for _, aff := range v.Affected {
+			if aff.Package.Name != "" {
+				hasAffectedPackage = true
+			}
+			if !osvPackageMatches(aff.Package.Name, pkg, ecosystem) {
+				continue
+			}
+			matchedAffected = true
 			for _, rng := range aff.Ranges {
 				for _, ev := range rng.Events {
 					if fv := strings.TrimSpace(ev.Fixed); fv != "" && !seenFixed[fv] {
 						seenFixed[fv] = true
 						fixedVersions = append(fixedVersions, fv)
+					}
+				}
+			}
+		}
+		if !matchedAffected && !hasAffectedPackage {
+			seenFixed = make(map[string]bool)
+			for _, aff := range v.Affected {
+				for _, rng := range aff.Ranges {
+					for _, ev := range rng.Events {
+						if fv := strings.TrimSpace(ev.Fixed); fv != "" && !seenFixed[fv] {
+							seenFixed[fv] = true
+							fixedVersions = append(fixedVersions, fv)
+						}
 					}
 				}
 			}
@@ -335,6 +360,29 @@ func (c *Client) QueryWithEcosystemContext(ctx context.Context, pkg, version str
 	}
 
 	return vulns, nil
+}
+
+func osvPackageMatches(affectedName, queryPkg string, ecosystem types.Ecosystem) bool {
+	if affectedName == "" {
+		return false
+	}
+
+	if strings.EqualFold(affectedName, queryPkg) {
+		return true
+	}
+
+	switch ecosystem {
+	case types.EcosystemMaven:
+		if groupID, artifactID, ok := strings.Cut(queryPkg, ":"); ok {
+			if strings.EqualFold(affectedName, groupID+"/"+artifactID) {
+				return true
+			}
+		}
+	case types.EcosystemGo, types.EcosystemPackagist, types.EcosystemCargo, types.EcosystemPyPI, types.EcosystemNPM:
+		// Exact package name comparison is sufficient after case-folding.
+	}
+
+	return false
 }
 
 // CheckBatchWithContext queries POST /v1/querybatch in chunks of up to 1,000 packages

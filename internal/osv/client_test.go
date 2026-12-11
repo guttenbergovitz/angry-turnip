@@ -131,6 +131,42 @@ func TestBatchQuery(t *testing.T) {
 	}
 }
 
+func TestQueryScopesFixedVersionsToMatchingPackage(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{
+  "vulns": [
+    {
+      "id": "OSV-2026-0001",
+      "affected": [
+        {
+          "package": {"name": "express"},
+          "ranges": [{"events": [{"fixed": "4.18.1"}]}]
+        },
+        {
+          "package": {"name": "other-package"},
+          "ranges": [{"events": [{"fixed": "9.9.9"}]}]
+        }
+      ]
+    }
+  ]
+}`)
+	}))
+	defer server.Close()
+
+	client := New(server.URL, 10)
+	vulns, err := client.Query("express", "4.18.0")
+	if err != nil {
+		t.Fatalf("Query() error = %v", err)
+	}
+	if len(vulns) != 1 {
+		t.Fatalf("expected 1 vuln, got %d", len(vulns))
+	}
+	if got := vulns[0].FixedVersions; len(got) != 1 || got[0] != "4.18.1" {
+		t.Fatalf("FixedVersions = %v, want [4.18.1]", got)
+	}
+}
+
 func TestRiskScore(t *testing.T) {
 	tests := []struct {
 		name     string

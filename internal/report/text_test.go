@@ -265,6 +265,18 @@ func TestTableAndSecurityWithVerdict(t *testing.T) {
 		}
 	}
 
+	var filteredBuf bytes.Buffer
+	if err := TableWithVerdict(&types.ScanResult{}, verdict, &filteredBuf); err != nil {
+		t.Fatalf("TableWithVerdict(empty) error: %v", err)
+	}
+	filteredOut := filteredBuf.String()
+	if !strings.Contains(filteredOut, "BLOCK") {
+		t.Errorf("expected verdict banner on empty table, got:\n%s", filteredOut)
+	}
+	if strings.Contains(filteredOut, "No vulnerabilities found") {
+		t.Errorf("expected verdict-aware table not to collapse to 'No vulnerabilities found', got:\n%s", filteredOut)
+	}
+
 	// Also exercise Text() across HIGH, MEDIUM, LOW, and fallback determineReleaseGate branches
 	var textBuf bytes.Buffer
 	if err := Text(full, &textBuf); err != nil {

@@ -345,11 +345,37 @@ func handleScanResult(result *types.ScanResult, eval *policy.EvaluationResult, o
 		}
 	}
 
-	if evaluation.OverallDecision == policy.DecisionBlock || result.CriticalVulns > 0 || result.HighVulns > 0 || result.SecretCount > 0 {
-		return &ExitError{Code: 1}
+	if reason := scanExitReason(evaluation, result); reason != "" {
+		return &ExitError{Code: 1, Message: reason}
 	}
 
 	return nil
+}
+
+func scanExitReason(evaluation policy.EvaluationResult, result *types.ScanResult) string {
+	if evaluation.OverallDecision == policy.DecisionBlock {
+		reason := fmt.Sprintf("scan exit status 1: policy decision %s", evaluation.OverallDecision)
+		if evaluation.EvidenceState != "" {
+			reason += fmt.Sprintf(" (Evidence: %s)", evaluation.EvidenceState)
+		}
+		return reason
+	}
+
+	var legacy []string
+	if result.CriticalVulns > 0 {
+		legacy = append(legacy, fmt.Sprintf("%d critical", result.CriticalVulns))
+	}
+	if result.HighVulns > 0 {
+		legacy = append(legacy, fmt.Sprintf("%d high", result.HighVulns))
+	}
+	if result.SecretCount > 0 {
+		legacy = append(legacy, fmt.Sprintf("%d secret", result.SecretCount))
+	}
+	if len(legacy) > 0 {
+		return fmt.Sprintf("scan exit status 1: legacy threshold kept for compatibility (%s); policy decision %s", strings.Join(legacy, ", "), evaluation.OverallDecision)
+	}
+
+	return ""
 }
 
 // TUIAdapter adapts the scan.ProgressReporter interface to Bubbletea messages

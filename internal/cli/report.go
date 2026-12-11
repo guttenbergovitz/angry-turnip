@@ -67,6 +67,7 @@ func Report(args []string) error {
 	if err != nil {
 		return fmt.Errorf("load cache: %w", err)
 	}
+	verdict := buildGateVerdict(result)
 
 	// Filter results if requested
 	if *filterLevel != "" {
@@ -87,11 +88,11 @@ func Report(args []string) error {
 	// Generate report in requested format
 	switch *format {
 	case "table":
-		return report.TableWithVerdict(result, buildGateVerdict(result), out)
+		return report.TableWithVerdict(result, verdict, out)
 	case "text":
 		return report.Text(result, out)
 	case "security":
-		return report.SecurityWithVerdict(result, buildGateVerdict(result), out)
+		return report.SecurityWithVerdict(result, verdict, out)
 	case "csv":
 		return export.CSV(result, out)
 	case "markdown":

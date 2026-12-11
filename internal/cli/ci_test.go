@@ -9,6 +9,7 @@ import (
 
 	"github.com/guttenbergovitz/angry-turnip/internal/lockfile"
 	"github.com/guttenbergovitz/angry-turnip/internal/policy"
+	"github.com/guttenbergovitz/angry-turnip/internal/report"
 	"github.com/guttenbergovitz/angry-turnip/internal/types"
 )
 
@@ -273,6 +274,75 @@ func TestReportBaselineAndCIWithCachedProject(t *testing.T) {
 	}
 	if err := handleScanResult(secretResult, nil, "", nil); err == nil {
 		t.Error("expected handleScanResult to return ExitError{Code: 1} when policy decision is BLOCK due to SecretCount > 0")
+	} else {
+		exitErr, ok := err.(*ExitError)
+		if !ok || exitErr.Code != 1 {
+			t.Fatalf("expected ExitError with code 1, got %T (%v)", err, err)
+		}
+		if !strings.Contains(strings.ToLower(exitErr.Message), "secret") {
+			t.Errorf("expected exit message to mention secrets, got %q", exitErr.Message)
+		}
+	}
+
+	legacyEval := policy.EvaluationResult{OverallDecision: policy.DecisionAllow, EvidenceState: policy.EvidenceComplete}
+	legacyResult := &types.ScanResult{
+		LockFile: "go.mod",
+		Coverage: types.ScanCoverage{TotalPackages: 1, ScannedPackages: 1},
+		Dependencies: []types.Dependency{
+			{
+				Name:       "pkg",
+				Version:    "1.0.0",
+				Ecosystem:  types.EcosystemGo,
+				ScanStatus: types.StatusScanned,
+			},
+		},
+		HighVulns: 1,
+	}
+	if err := handleScanResult(legacyResult, &legacyEval, "", nil); err == nil {
+		t.Fatal("expected legacy high finding to return ExitError{Code: 1}")
+	} else {
+		exitErr, ok := err.(*ExitError)
+		if !ok || exitErr.Code != 1 {
+			t.Fatalf("expected ExitError with code 1, got %T (%v)", err, err)
+		}
+		if !strings.Contains(exitErr.Message, "legacy threshold") || !strings.Contains(exitErr.Message, "ALLOW") {
+			t.Errorf("expected legacy threshold reason with ALLOW policy, got %q", exitErr.Message)
+		}
+	}
+
+	reportResult := &types.ScanResult{
+		LockFile: "go.mod",
+		Coverage: types.ScanCoverage{TotalPackages: 1, ScannedPackages: 1},
+		Dependencies: []types.Dependency{
+			{
+				Name:       "pkg",
+				Version:    "1.0.0",
+				Ecosystem:  types.EcosystemGo,
+				Type:       types.Production,
+				ScanStatus: types.StatusScanned,
+				Vulnerabilities: []types.Vulnerability{
+					{ID: "CVE-2026-0001", CVEID: "CVE-2026-0001", Severity: types.Low, KnownExploited: true},
+				},
+			},
+		},
+		TotalVulns: 1,
+		LowVulns:   1,
+	}
+	fullVerdict := buildGateVerdict(reportResult)
+	filtered := report.FilterByLevel(reportResult, "critical")
+	if fullVerdict.Decision != string(policy.DecisionBlock) {
+		t.Fatalf("full verdict = %q, want BLOCK", fullVerdict.Decision)
+	}
+	if filtered.TotalVulns != 0 || len(filtered.Dependencies) != 0 {
+		t.Fatalf("filtered result = %+v, want empty visible findings", filtered)
+	}
+	var verdictBuf strings.Builder
+	if err := report.TableWithVerdict(filtered, fullVerdict, &verdictBuf); err != nil {
+		t.Fatalf("TableWithVerdict(filtered) error: %v", err)
+	}
+	verdictOut := verdictBuf.String()
+	if !strings.Contains(verdictOut, "BLOCK") || strings.Contains(verdictOut, "No vulnerabilities found") {
+		t.Fatalf("expected verdict-aware table output, got:\n%s", verdictOut)
 	}
 
 	// 5. Test Scan flag validation errors
