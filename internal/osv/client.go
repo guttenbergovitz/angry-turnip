@@ -87,6 +87,13 @@ type QueryResponse struct {
 			Type string `json:"type"`
 			URL  string `json:"url"`
 		} `json:"references"`
+		Affected []struct {
+			Ranges []struct {
+				Events []struct {
+					Fixed string `json:"fixed"`
+				} `json:"events"`
+			} `json:"ranges"`
+		} `json:"affected"`
 		DatabaseSpecific interface{} `json:"database_specific"` // Contains CVSS info
 		// For NVD/CVE data
 		CVSSv3 *struct {
@@ -296,18 +303,32 @@ func (c *Client) QueryWithEcosystemContext(ctx context.Context, pkg, version str
 			}
 		}
 
+		var fixedVersions []string
+		seenFixed := make(map[string]bool)
+		for _, aff := range v.Affected {
+			for _, rng := range aff.Ranges {
+				for _, ev := range rng.Events {
+					if fv := strings.TrimSpace(ev.Fixed); fv != "" && !seenFixed[fv] {
+						seenFixed[fv] = true
+						fixedVersions = append(fixedVersions, fv)
+					}
+				}
+			}
+		}
+
 		vuln := types.Vulnerability{
-			ID:          v.ID,
-			CVEID:       cveID,
-			Summary:     v.Summary,
-			Description: v.Details,
-			Severity:    sev,
-			CVSSScore:   cvssScore,
-			CVSSVector:  cvssVector,
-			References:  refs,
-			PublishedAt: published,
-			ModifiedAt:  modified,
-			Sources:     extractSourcesFromID(v.ID),
+			ID:            v.ID,
+			CVEID:         cveID,
+			Summary:       v.Summary,
+			Description:   v.Details,
+			Severity:      sev,
+			CVSSScore:     cvssScore,
+			CVSSVector:    cvssVector,
+			References:    refs,
+			PublishedAt:   published,
+			ModifiedAt:    modified,
+			Sources:       extractSourcesFromID(v.ID),
+			FixedVersions: fixedVersions,
 		}
 
 		vulns = append(vulns, vuln)

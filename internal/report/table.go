@@ -10,6 +10,11 @@ import (
 
 // Table generates a compact tabular report.
 func Table(result *types.ScanResult, out io.Writer) error {
+	return TableWithVerdict(result, nil, out)
+}
+
+// TableWithVerdict generates a compact tabular report rendering an explicit policy verdict (ADR-013).
+func TableWithVerdict(result *types.ScanResult, verdict *GateVerdict, out io.Writer) error {
 	if result.Coverage.FailedPackages > 0 {
 		fmt.Fprintf(out, "⚠️  Incomplete scan: %d of %d package(s) failed vulnerability lookup\n",
 			result.Coverage.FailedPackages, result.Coverage.TotalPackages)
@@ -26,7 +31,7 @@ func Table(result *types.ScanResult, out io.Writer) error {
 
 	entries := processVulnerabilities(result)
 	bySeverity := groupBySeverity(entries)
-	gate, gateReasons := determineReleaseGate(result, entries)
+	gate, gateReasons := formatGateVerdict(verdict, result, entries)
 
 	fmt.Fprintf(out, "\n")
 	writeTableHeader(out)

@@ -5,11 +5,35 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/guttenbergovitz/angry-turnip/internal/export"
 	"github.com/guttenbergovitz/angry-turnip/internal/lockfile"
+	"github.com/guttenbergovitz/angry-turnip/internal/policy"
 	"github.com/guttenbergovitz/angry-turnip/internal/report"
+	"github.com/guttenbergovitz/angry-turnip/internal/types"
 )
+
+func buildGateVerdict(result *types.ScanResult) *report.GateVerdict {
+	eval := policy.Evaluate(result, policy.DefaultPolicy(), nil, time.Now().UTC())
+	verdict := &report.GateVerdict{
+		Decision: string(eval.OverallDecision),
+	}
+	if eval.ScanIncomplete || eval.EvidenceState == policy.EvidenceInvalid || eval.EvidenceState == policy.EvidenceUnverified {
+		verdict.Reasons = append(verdict.Reasons, fmt.Sprintf("Evidence state is %s (%d failed, %d unsupported package(s))",
+			eval.EvidenceState, eval.FailedPackages, eval.UnsupportedPackages))
+	}
+	if eval.BlockCount > 0 {
+		verdict.Reasons = append(verdict.Reasons, fmt.Sprintf("%d finding(s) triggered policy BLOCK rules", eval.BlockCount))
+	}
+	if eval.ReviewCount > 0 {
+		verdict.Reasons = append(verdict.Reasons, fmt.Sprintf("%d finding(s) require manual REVIEW under policy rules", eval.ReviewCount))
+	}
+	if len(verdict.Reasons) == 0 {
+		verdict.Reasons = append(verdict.Reasons, fmt.Sprintf("All %d finding(s) pass default security policy (Evidence: %s)", len(eval.Decisions), eval.EvidenceState))
+	}
+	return verdict
+}
 
 func Report(args []string) error {
 	fs := flag.NewFlagSet("report", flag.ContinueOnError)
@@ -17,7 +41,12 @@ func Report(args []string) error {
 	exportFile := fs.String("export", "", "Export to file")
 	filterLevel := fs.String("filter", "", "Filter by severity level (low, medium, high, critical)")
 
-	if err := fs.Parse(args); err != nil {
+	reordered := reorderFlagsFirst(args, map[string]bool{
+		"format": true,
+		"export": true,
+		"filter": true,
+	})
+	if err := fs.Parse(reordered); err != nil {
 		return fmt.Errorf("parse flags: %w", err)
 	}
 
@@ -58,11 +87,11 @@ func Report(args []string) error {
 	// Generate report in requested format
 	switch *format {
 	case "table":
-		return report.Table(result, out)
+		return report.TableWithVerdict(result, buildGateVerdict(result), out)
 	case "text":
 		return report.Text(result, out)
 	case "security":
-		return report.Security(result, out)
+		return report.SecurityWithVerdict(result, buildGateVerdict(result), out)
 	case "csv":
 		return export.CSV(result, out)
 	case "markdown":

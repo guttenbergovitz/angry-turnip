@@ -10,14 +10,35 @@ import (
 	"github.com/guttenbergovitz/angry-turnip/internal/types"
 )
 
-// ReleaseGate represents the release decision
+// GateVerdict carries the policy-evaluated release gate decision and justification
+// passed to report renderers so formatters never compute ad-hoc security verdicts (ADR-013).
+type GateVerdict struct {
+	Decision string
+	Reasons  []string
+}
+
+// ReleaseGate represents the formatted release decision banner.
 type ReleaseGate string
 
 const (
-	ReleaseProceed             ReleaseGate = "✅ Release can proceed"
-	ReleaseAllowWithMitigation ReleaseGate = "⚠️  Release allowed with mitigations"
-	ReleaseBlock               ReleaseGate = "❌ Release must be blocked until fixes are applied"
+	ReleaseProceed             ReleaseGate = "✅ Release can proceed (ALLOW)"
+	ReleaseAllowWithMitigation ReleaseGate = "⚠️  Release requires manual review / mitigations (REVIEW)"
+	ReleaseBlock               ReleaseGate = "❌ Release must be blocked until fixes are applied (BLOCK)"
 )
+
+func formatGateVerdict(verdict *GateVerdict, result *types.ScanResult, entries []VulnEntry) (ReleaseGate, []string) {
+	if verdict != nil && verdict.Decision != "" {
+		switch strings.ToUpper(verdict.Decision) {
+		case "BLOCK":
+			return ReleaseBlock, verdict.Reasons
+		case "REVIEW":
+			return ReleaseAllowWithMitigation, verdict.Reasons
+		default:
+			return ReleaseProceed, verdict.Reasons
+		}
+	}
+	return determineReleaseGate(result, entries)
+}
 
 // VulnEntry represents a processed vulnerability entry for the report.
 type VulnEntry struct {
@@ -39,8 +60,13 @@ type VulnEntry struct {
 	OperationalRiskNote      string
 }
 
-// Security generates a production-ready security report
+// Security generates a production-ready security report.
 func Security(result *types.ScanResult, out io.Writer) error {
+	return SecurityWithVerdict(result, nil, out)
+}
+
+// SecurityWithVerdict generates a security report rendering an explicit policy verdict (ADR-013).
+func SecurityWithVerdict(result *types.ScanResult, verdict *GateVerdict, out io.Writer) error {
 	// Process all vulnerabilities
 	entries := processVulnerabilities(result)
 
@@ -50,8 +76,8 @@ func Security(result *types.ScanResult, out io.Writer) error {
 	// Analyze systemic risks
 	riskSignals := analyzeSystemicRisks(result)
 
-	// Determine release gate
-	gate, gateReason := determineReleaseGate(result, entries)
+	// Render release gate from policy verdict (or fallback)
+	gate, gateReason := formatGateVerdict(verdict, result, entries)
 
 	// Generate report
 	writeHeader(out, result)
@@ -284,7 +310,7 @@ func processVulnerabilities(result *types.ScanResult) []VulnEntry {
 				ExploitabilityRationale:  assessment.Rationale,
 				DependencyPath:           fmt.Sprintf("%s@%s", dep.Name, dep.Version),
 				TechnicalSummary:         sanitizeSummary(vuln.Summary, vuln.Description),
-				FixStatus:                "No fix yet", // TODO: implement fix detection
+				FixStatus:                formatFixStatus(vuln.FixedVersions),
 				RecommendedAction:        action,
 				OperationalRiskNote:      generateOperationalNote(vuln, dep.Type, exploitType, assessment),
 			}
@@ -415,6 +441,13 @@ func getVulnID(vuln types.Vulnerability) string {
 		return vuln.CVEID
 	}
 	return vuln.ID
+}
+
+func formatFixStatus(fixedVersions []string) string {
+	if len(fixedVersions) == 0 {
+		return "No fix yet"
+	}
+	return strings.Join(fixedVersions, ", ")
 }
 
 func sanitizeSummary(summary, description string) string {

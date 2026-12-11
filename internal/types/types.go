@@ -99,6 +99,7 @@ type Vulnerability struct {
 	EPSSPercentile float64          // FIRST EPSS percentile rank across all scored CVEs (0.0-1.0)
 	EPSSDate       string           // FIRST EPSS model date (YYYY-MM-DD), distinct from FetchedAt
 	EPSSStatus     EnrichmentStatus // Explicit EPSS lookup status (available, not_found, failed, not_requested)
+	FixedVersions  []string         `json:"fixed_versions,omitempty"` // Fixed package versions extracted from OSV affected[].ranges[].events
 }
 
 // Severity represents a vulnerability severity level.
