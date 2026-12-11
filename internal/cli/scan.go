@@ -34,7 +34,13 @@ func Scan(args []string) error {
 	scopeFlag := fs.String("scope", "all", "Scan scope: 'all' (SCA, Secrets, IaC, Licences) or 'sca' (SCA only)")
 	progressFlag := fs.String("progress", "auto", "Progress display mode: 'auto', 'plain' (on stderr), or 'none'")
 
-	if err := fs.Parse(args); err != nil {
+	reordered := reorderFlagsFirst(args, map[string]bool{
+		"output":   true,
+		"lockfile": true,
+		"scope":    true,
+		"progress": true,
+	})
+	if err := fs.Parse(reordered); err != nil {
 		return fmt.Errorf("parse flags: %w", err)
 	}
 
