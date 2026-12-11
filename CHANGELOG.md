@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Positional Argument & Flag Ordering in `atnp report` and `atnp scan` (`internal/cli/report.go`, `internal/cli/scan.go`)**
   - Applied `reorderFlagsFirst` in `cli.Report` and `cli.Scan` so flags passed after the project path (e.g. `atnp report . --format json`, `atnp scan . --no-tui`) are parsed consistently with `atnp ci`, `atnp explain`, and `atnp baseline`.
+- **`atnp scan` Policy Exit Codes & Summary (`internal/cli/scan.go`)**
+  - Wired scan completion through `policy.Evaluate` so the text summary prints `Policy Decision` / `Evidence` and the command exits `1` on `BLOCK` verdicts, including secret findings in scan output.
 - **GitHub Advisory REST Fallback Endpoint (`internal/github/advisory.go`)**
   - Fixed `queryGHSAWithoutAuth` to use `c.endpoint` instead of hardcoding `https://api.github.com`.
 - **pnpm v9 Root Peer Dependency Matching (`internal/lockfile/parse_pnpm.go`)**
@@ -46,6 +48,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Unused Report Generator Stub (`internal/report/generator.go`)**
   - Removed empty no-op `report.Generator` (`GenerateText`, `GenerateCSV`, `GenerateMarkdown`).
+- **Dead Lockfile Parser & Legacy TUI Styles (`internal/lockfile/parse.go`, `internal/ui/styles.go`)**
+  - Removed unused `ParsePackageJSON`, `RenderSeverityBadge`, and legacy style fields that were no longer used by the current TUI.
 - **Dead Upstream Client Methods (`internal/nvd`, `internal/github`)**
   - Removed unused `QueryCPE` from `internal/nvd/client.go` and unused `AlertResponse` / `QueryAlertsForRepo` from `internal/github/client.go`.
 

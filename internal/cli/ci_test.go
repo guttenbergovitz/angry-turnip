@@ -247,7 +247,7 @@ func TestReportBaselineAndCIWithCachedProject(t *testing.T) {
 		t.Error("expected non-empty ExitError.Error()")
 	}
 
-	// 4. Test handleScanResult for all output formats
+	// 4. Test handleScanResult for all output formats and policy BLOCK (e.g. secret detected)
 	clean := &types.ScanResult{
 		LockFile: "go.mod",
 		Coverage: types.ScanCoverage{TotalPackages: 1, ScannedPackages: 1},
@@ -256,12 +256,23 @@ func TestReportBaselineAndCIWithCachedProject(t *testing.T) {
 		},
 	}
 	for _, fmtName := range []string{"", "json", "csv", "markdown", "cyclonedx", "spdx", "sarif"} {
-		if err := handleScanResult(clean, fmtName, nil); err != nil {
+		if err := handleScanResult(clean, nil, fmtName, nil); err != nil {
 			t.Fatalf("handleScanResult(%q) error: %v", fmtName, err)
 		}
 	}
-	if err := handleScanResult(clean, "unknown-fmt", nil); err == nil {
+	if err := handleScanResult(clean, nil, "unknown-fmt", nil); err == nil {
 		t.Error("expected error for unknown scan output format")
+	}
+	secretResult := &types.ScanResult{
+		LockFile:    "go.mod",
+		Coverage:    types.ScanCoverage{TotalPackages: 1, ScannedPackages: 1},
+		SecretCount: 1,
+		Dependencies: []types.Dependency{
+			{Name: "pkg", Version: "1.0.0", Ecosystem: types.EcosystemGo, ScanStatus: types.StatusScanned},
+		},
+	}
+	if err := handleScanResult(secretResult, nil, "", nil); err == nil {
+		t.Error("expected handleScanResult to return ExitError{Code: 1} when policy decision is BLOCK due to SecretCount > 0")
 	}
 
 	// 5. Test Scan flag validation errors

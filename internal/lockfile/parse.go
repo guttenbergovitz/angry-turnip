@@ -313,14 +313,3 @@ func ParseLockFile(r io.Reader, typ LockFileType) (*Dependencies, error) {
 		return nil, fmt.Errorf("unknown or unsupported lock file type: %s", typ)
 	}
 }
-
-// ParsePackageJSON extracts name and version from package.json.
-func ParsePackageJSON(r io.Reader) (map[string]interface{}, error) {
-	var pkg map[string]interface{}
-
-	if err := json.NewDecoder(r).Decode(&pkg); err != nil {
-		return nil, fmt.Errorf("parse package.json: %w", err)
-	}
-
-	return pkg, nil
-}

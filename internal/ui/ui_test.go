@@ -358,3 +358,126 @@ func TestTUIV2ObservableStagesDefaultAllFindingsPerSecretRevealAnd80x24Layout(t 
 		}
 	}
 }
+
+func TestTUIViewsSearchFiltersSortingModalsAndErrorState(t *testing.T) {
+	m := NewModel()
+	_ = m.Init()
+	m.SetProgress(1, 2, "pkg-a", 1)
+
+	res := &types.ScanResult{
+		LockFile: "package-lock.json",
+		Coverage: types.ScanCoverage{TotalPackages: 2, ScannedPackages: 2},
+		Resolution: types.ResolutionEvidence{
+			InputKind:    types.InputKindLockfile,
+			Completeness: types.ResolutionAmbiguous,
+			Unresolved:   []types.UnresolvedDependency{{Package: "missing-pkg", Reason: "unpinned"}},
+			Ambiguous: []types.AmbiguousDependency{
+				{Parent: "root", Dependency: "dup", Candidates: []string{"1.0.0", "2.0.0"}, Reason: "multi-version"},
+			},
+		},
+		Dependencies: []types.Dependency{
+			{
+				Name:       "alpha",
+				Version:    "1.0.0",
+				Ecosystem:  types.EcosystemNPM,
+				Type:       types.Production,
+				Direct:     true,
+				ScanStatus: types.StatusScanned,
+				Vulnerabilities: []types.Vulnerability{
+					{ID: "CVE-2026-1001", Severity: types.Critical, CVSSScore: 9.8, KnownExploited: true, EPSSScore: 0.91, Summary: "KEV critical"},
+					{ID: "CVE-2026-1002", Severity: types.Medium, CVSSScore: 5.5, Summary: "Medium issue"},
+					{ID: "CVE-2026-1003", Severity: types.Low, CVSSScore: 3.1, Summary: "Low issue"},
+				},
+			},
+		},
+		TotalVulns:    3,
+		CriticalVulns: 1,
+		MediumVulns:   1,
+		LowVulns:      1,
+	}
+
+	m.Update(DoneMsg{Result: res})
+
+	// 1. Overview & Evidence tabs ('o' and 'i')
+	m.handleKeyPress(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'o'}})
+	overviewView := m.View()
+	if !strings.Contains(overviewView, "Security Assessment Overview") {
+		t.Errorf("expected Overview pane, got:\n%s", overviewView)
+	}
+
+	m.handleKeyPress(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'i'}})
+	evidenceView := m.View()
+	if !strings.Contains(evidenceView, "Unresolved Dependencies:") || !strings.Contains(evidenceView, "Ambiguous Multi-Version Edges:") {
+		t.Errorf("expected Evidence pane to list unresolved and ambiguous dependencies, got:\n%s", evidenceView)
+	}
+
+	// Switch back to Tab 1 ('1') and expand detail pane ('Enter'), then collapse ('Esc')
+	m.handleKeyPress(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'1'}})
+	m.handleKeyPress(tea.KeyMsg{Type: tea.KeyEnter})
+	if !m.isDetailExpanded {
+		t.Error("expected detail pane expanded after Enter")
+	}
+	detailView := m.View()
+	if !strings.Contains(detailView, "Selected Finding") || !strings.Contains(detailView, "Matched Policy Rule:") {
+		t.Errorf("expected expanded detail pane in View(), got:\n%s", detailView)
+	}
+	m.handleKeyPress(tea.KeyMsg{Type: tea.KeyEsc})
+	if m.isDetailExpanded {
+		t.Error("expected Esc to collapse detail pane")
+	}
+
+	// 2. Quick filter cycling ('f'), Severity shortcuts ('C','H','M','L'), and Clear ('a')
+	for i := 0; i < 5; i++ {
+		m.handleKeyPress(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'f'}})
+	}
+	for _, r := range []rune{'C', 'H', 'M', 'L', 'a'} {
+		m.handleKeyPress(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+	if len(m.filteredItems) != 3 {
+		t.Errorf("expected 3 findings after clearing filters ('a'), got %d", len(m.filteredItems))
+	}
+
+	// 3. Search ('/') + typing + backspace + enter
+	m.handleKeyPress(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	m.handleKeyPress(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'1'}})
+	m.handleKeyPress(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'0'}})
+	m.handleKeyPress(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'0'}})
+	m.handleKeyPress(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'2'}})
+	m.handleKeyPress(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'x'}})
+	m.handleKeyPress(tea.KeyMsg{Type: tea.KeyBackspace})
+	m.handleKeyPress(tea.KeyMsg{Type: tea.KeyEnter})
+	if len(m.filteredItems) != 1 || m.filteredItems[0].ID != "CVE-2026-1002" {
+		t.Errorf("expected search '1002' to match CVE-2026-1002, got %+v", m.filteredItems)
+	}
+	m.handleKeyPress(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'a'}})
+
+	// 4. Sort cycling ('s') and Grouping cycling ('g', including GroupDecision)
+	for i := 0; i < 4; i++ {
+		m.handleKeyPress(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'s'}})
+	}
+	for i := 0; i < 4; i++ {
+		m.handleKeyPress(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'g'}})
+	}
+
+	// 5. Help modal ('?') and Export modal ('e' + ExportDoneMsg)
+	m.handleKeyPress(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'?'}})
+	if !strings.Contains(m.View(), "KEYBOARD SHORTCUTS") {
+		t.Error("expected help modal view")
+	}
+	m.handleKeyPress(tea.KeyMsg{Type: tea.KeyEsc})
+
+	m.handleKeyPress(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
+	if !strings.Contains(m.View(), "EXPORT REPORT") {
+		t.Error("expected export modal view")
+	}
+	m.Update(ExportDoneMsg{FileName: "test-out.json"})
+	if m.state != StateExplorer || !strings.Contains(m.exportStatus, "test-out.json") {
+		t.Errorf("expected ExportDoneMsg to return to StateExplorer, state=%v status=%q", m.state, m.exportStatus)
+	}
+
+	// 6. Error state rendering
+	m.SetError("boom")
+	if !strings.Contains(m.View(), "boom") {
+		t.Errorf("expected error view to contain 'boom', got: %s", m.View())
+	}
+}

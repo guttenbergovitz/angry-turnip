@@ -132,6 +132,7 @@ func Scan(args []string) error {
 		secList []secrets.SecretFinding
 		iacList []container.SecurityIssue
 		licList []license.LicenseFinding
+		evalRes policy.EvaluationResult
 	)
 	wg.Add(1)
 	go func() {
@@ -195,17 +196,18 @@ func Scan(args []string) error {
 		}
 
 		emitCLIStage(reporter, scan.ScanEvent{Stage: scan.StagePolicy, Status: scan.StageRunning, Message: "Evaluating security policy"})
-		eval := policy.Evaluate(result, policy.DefaultPolicy(), nil, time.Now().UTC())
+		evalRes = policy.Evaluate(result, policy.DefaultPolicy(), nil, time.Now().UTC())
 		emitCLIStage(reporter, scan.ScanEvent{
 			Stage:   scan.StagePolicy,
 			Status:  scan.StageCompleted,
-			Message: fmt.Sprintf("Decision: %s (Evidence: %s)", eval.OverallDecision, eval.EvidenceState),
+			Message: fmt.Sprintf("Decision: %s (Evidence: %s)", evalRes.OverallDecision, evalRes.EvidenceState),
 		})
 
 		if program != nil {
+			evalCopy := evalRes
 			program.Send(ui.DoneMsg{
 				Result:     result,
-				Evaluation: &eval,
+				Evaluation: &evalCopy,
 				Graph:      result.Graph,
 				Secrets:    secList,
 				IaC:        iacList,
@@ -259,7 +261,7 @@ func Scan(args []string) error {
 		if finalModel != nil {
 			model = finalModel.(*ui.Model)
 		}
-		return handleScanResult(result, *outputFmt, model)
+		return handleScanResult(result, &evalRes, *outputFmt, model)
 	case <-done:
 		// Scan completed but no result was sent
 		return fmt.Errorf("scan completed with no results")
@@ -269,7 +271,14 @@ func Scan(args []string) error {
 }
 
 // handleScanResult displays results and handles output
-func handleScanResult(result *types.ScanResult, outputFmt string, finalModel *ui.Model) error {
+func handleScanResult(result *types.ScanResult, eval *policy.EvaluationResult, outputFmt string, finalModel *ui.Model) error {
+	var evaluation policy.EvaluationResult
+	if eval != nil {
+		evaluation = *eval
+	} else {
+		evaluation = policy.Evaluate(result, policy.DefaultPolicy(), nil, time.Now().UTC())
+	}
+
 	if outputFmt != "" {
 		switch outputFmt {
 		case "csv":
@@ -293,8 +302,7 @@ func handleScanResult(result *types.ScanResult, outputFmt string, finalModel *ui
 				return err
 			}
 		case "sarif":
-			eval := policy.Evaluate(result, policy.DefaultPolicy(), nil, time.Now().UTC())
-			if err := policy.WriteSARIF(os.Stdout, result.LockFile, eval); err != nil {
+			if err := policy.WriteSARIF(os.Stdout, result.LockFile, evaluation); err != nil {
 				return err
 			}
 		default:
@@ -304,6 +312,8 @@ func handleScanResult(result *types.ScanResult, outputFmt string, finalModel *ui
 		// Print summary
 		fmt.Printf("\n󰄬 Scan complete: %d dependencies, %d vulnerabilities\n",
 			len(result.Dependencies), result.TotalVulns)
+		fmt.Printf("  Policy Decision: %s (Evidence: %s)\n",
+			evaluation.OverallDecision, evaluation.EvidenceState)
 		if result.Coverage.TotalPackages > 0 {
 			fmt.Printf("  Coverage: %d scanned, %d failed, %d skipped, %d unsupported\n",
 				result.Coverage.ScannedPackages,
@@ -330,9 +340,12 @@ func handleScanResult(result *types.ScanResult, outputFmt string, finalModel *ui
 		if result.UnknownVulns > 0 {
 			fmt.Printf("  󰌵 Unknown:  %d\n", result.UnknownVulns)
 		}
+		if result.SecretCount > 0 {
+			fmt.Printf("  󰌆 Secrets:  %d\n", result.SecretCount)
+		}
 	}
 
-	if result.CriticalVulns > 0 || result.HighVulns > 0 {
+	if evaluation.OverallDecision == policy.DecisionBlock || result.CriticalVulns > 0 || result.HighVulns > 0 || result.SecretCount > 0 {
 		return &ExitError{Code: 1}
 	}
 
