@@ -35,6 +35,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Applied `reorderFlagsFirst` in `cli.Report` and `cli.Scan` so flags passed after the project path (e.g. `atnp report . --format json`, `atnp scan . --no-tui`) are parsed consistently with `atnp ci`, `atnp explain`, and `atnp baseline`.
 - **`atnp scan` Policy Exit Codes & Summary (`internal/cli/scan.go`)**
   - Wired scan completion through `policy.Evaluate` so the text summary prints `Policy Decision` / `Evidence` and the command exits `1` on `BLOCK` verdicts, including secret findings in scan output.
+- **Report Verdict Consistency (`internal/cli/report.go`, `internal/report/table.go`)**
+  - Compute the report verdict from the full cached result before applying severity filters, and keep the verdict banner visible even when the filtered table is empty.
+- **Legacy Scan Exit Code Messaging (`internal/cli/scan.go`)**
+  - Return a descriptive exit message when `atnp scan` exits `1`, distinguishing policy `BLOCK` verdicts from compatibility thresholds.
+- **OSV Fixed Version Scoping (`internal/osv/client.go`)**
+  - Scope fixed-version extraction to the matching package metadata when available so report fixes stay attached to the scanned package.
 - **GitHub Advisory REST Fallback Endpoint (`internal/github/advisory.go`)**
   - Fixed `queryGHSAWithoutAuth` to use `c.endpoint` instead of hardcoding `https://api.github.com`.
 - **pnpm v9 Root Peer Dependency Matching (`internal/lockfile/parse_pnpm.go`)**
