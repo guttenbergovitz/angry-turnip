@@ -14,6 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - Clean packages confirmed by `/v1/querybatch` are marked `scanned` immediately without per-package `/v1/query` round-trips; full advisory fetching runs only for packages with hits (with automatic fallback to full per-package queries if the batch request fails).
 - **NVD & GHSA Enrichment Deduplication (`internal/scan`)**
   - Added per-`Scanner` in-memory caching (`cveCache`, `ghsaCache`) in `enrichVulnerability` so duplicate CVE/GHSA advisories shared across multiple packages do not repeat network round-trips or consume extra NVD rate-limiter slots.
+- **OSV Fixed Versions & ADR-013 Policy Verdict Rendering in Reports (`internal/osv`, `internal/report`, `internal/cli`)**
+  - Extracted `FixedVersions` from OSV `affected[].ranges[].events` and surfaced them in `report.Table` and `report.Security` (`FixStatus`).
+  - Added `report.GateVerdict`, `report.TableWithVerdict`, and `report.SecurityWithVerdict`, wired in `cli.Report` via `policy.Evaluate(result, policy.DefaultPolicy(), ...)` so report formatters render canonical `ADR-013` policy verdicts rather than ad-hoc release gates.
+- **Report, CLI & Types Unit Test Suites (`internal/report`, `internal/cli`, `internal/types`)**
+  - Added unit tests for `TableWithVerdict`, `SecurityWithVerdict`, `FilterByLevel`, `ClassifyExploitType`, `cli.Report`, `cli.Baseline`, `handleScanResult`, `DependencyGraph`, and CVSS/Severity mapping.
 - **Upstream Client & License Extraction Test Suites (`internal/nvd`, `internal/github`, `internal/npm`, `internal/license`)**
   - Added `httptest` unit suites for `internal/nvd` (`QueryCVE`, `parseSeverity`), `internal/github` (`QueryGHSA` GraphQL + REST fallback), and `internal/npm` (`GetReleaseDate`), plus lockfile license extraction tests (`package-lock.json`, `composer.lock`, `AnalyzeResultLicenses`) in `internal/license/license_test.go`.
 - **pnpm Lockfile Unit Test Suite (`internal/lockfile/parse_pnpm_test.go`)**
@@ -26,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Positional Argument & Flag Ordering in `atnp report` and `atnp scan` (`internal/cli/report.go`, `internal/cli/scan.go`)**
+  - Applied `reorderFlagsFirst` in `cli.Report` and `cli.Scan` so flags passed after the project path (e.g. `atnp report . --format json`, `atnp scan . --no-tui`) are parsed consistently with `atnp ci`, `atnp explain`, and `atnp baseline`.
 - **GitHub Advisory REST Fallback Endpoint (`internal/github/advisory.go`)**
   - Fixed `queryGHSAWithoutAuth` to use `c.endpoint` instead of hardcoding `https://api.github.com`.
 - **pnpm v9 Root Peer Dependency Matching (`internal/lockfile/parse_pnpm.go`)**
@@ -37,6 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Removed
 
+- **Unused Report Generator Stub (`internal/report/generator.go`)**
+  - Removed empty no-op `report.Generator` (`GenerateText`, `GenerateCSV`, `GenerateMarkdown`).
 - **Dead Upstream Client Methods (`internal/nvd`, `internal/github`)**
   - Removed unused `QueryCPE` from `internal/nvd/client.go` and unused `AlertResponse` / `QueryAlertsForRepo` from `internal/github/client.go`.
 

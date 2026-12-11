@@ -1,9 +1,13 @@
 package cli
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/guttenbergovitz/angry-turnip/internal/lockfile"
 	"github.com/guttenbergovitz/angry-turnip/internal/policy"
 	"github.com/guttenbergovitz/angry-turnip/internal/types"
 )
@@ -140,5 +144,134 @@ func TestValidateCachedResult(t *testing.T) {
 	}
 	if err := validateCachedResult(expired, "go.mod", "sha256-good", 24*time.Hour, now); err == nil {
 		t.Error("expected error when cache age exceeds maxAge")
+	}
+}
+
+func TestReportBaselineAndCIWithCachedProject(t *testing.T) {
+	dir := t.TempDir()
+	lockPath := filepath.Join(dir, "go.mod")
+	if err := os.WriteFile(lockPath, []byte("module example.com/test\n\ngo 1.27\n"), 0644); err != nil {
+		t.Fatalf("write go.mod: %v", err)
+	}
+	lockHash, err := lockfile.HashFile(lockPath)
+	if err != nil {
+		t.Fatalf("hash go.mod: %v", err)
+	}
+
+	result := &types.ScanResult{
+		Version:      1,
+		ProjectPath:  dir,
+		ScannedAt:    time.Now().UTC(),
+		LockFile:     "go.mod",
+		LockFileHash: lockHash,
+		Coverage: types.ScanCoverage{
+			ResolutionScope: "go-mod-manifest",
+			TotalPackages:   1,
+			ScannedPackages: 1,
+		},
+		Resolution: types.ResolutionEvidence{
+			InputKind:    types.InputKindManifest,
+			Completeness: types.ResolutionComplete,
+		},
+		Dependencies: []types.Dependency{
+			{
+				Name:       "golang.org/x/net",
+				Version:    "v0.17.0",
+				Ecosystem:  types.EcosystemGo,
+				Type:       types.Production,
+				Direct:     true,
+				ScanStatus: types.StatusScanned,
+				Vulnerabilities: []types.Vulnerability{
+					{
+						ID:        "GO-2023-2102",
+						CVEID:     "CVE-2023-44487",
+						Severity:  types.Medium,
+						CVSSScore: 5.3,
+						Summary:   "HTTP/2 rapid reset",
+					},
+				},
+			},
+		},
+		TotalVulns:  1,
+		MediumVulns: 1,
+	}
+
+	cachePath := filepath.Join(dir, ".atnp.cache")
+	if err := lockfile.SaveCache(cachePath, result); err != nil {
+		t.Fatalf("SaveCache: %v", err)
+	}
+
+	// 1. Test Report with flags after positional argument across formats
+	for _, fmtName := range []string{"table", "text", "security", "csv", "markdown", "json", "cyclonedx", "spdx"} {
+		outPath := filepath.Join(dir, "out."+fmtName)
+		if err := Report([]string{dir, "--format", fmtName, "--filter", "low", "--export", outPath}); err != nil {
+			t.Fatalf("Report(%s) error: %v", fmtName, err)
+		}
+		data, err := os.ReadFile(outPath)
+		if err != nil || len(data) == 0 {
+			t.Fatalf("Report(%s) wrote empty file: %v", fmtName, err)
+		}
+	}
+
+	if err := Report([]string{dir, "--format", "bogus"}); err == nil {
+		t.Error("expected error for unknown report format")
+	}
+
+	// 2. Test Baseline creation with flags after positional argument
+	baselinePath := filepath.Join(dir, "custom.baseline.json")
+	if err := Baseline([]string{dir, "--output", baselinePath}); err != nil {
+		t.Fatalf("Baseline error: %v", err)
+	}
+	if _, err := os.Stat(baselinePath); err != nil {
+		t.Fatalf("expected baseline file at %s: %v", baselinePath, err)
+	}
+
+	// 3. Test CI with --use-cache and --baseline across formats
+	for _, fmtName := range []string{"text", "json", "csv", "markdown"} {
+		err := CI([]string{dir, "--use-cache", "--fail-on", "high", "--baseline", baselinePath, "--format", fmtName})
+		if err != nil {
+			t.Fatalf("CI(--use-cache --format %s) error: %v", fmtName, err)
+		}
+	}
+
+	// CI should fail with ExitError{Code: 1} when --fail-on medium is set
+	err = CI([]string{dir, "--use-cache", "--fail-on", "medium"})
+	if err == nil {
+		t.Fatal("expected CI to fail when --fail-on medium matches medium finding")
+	}
+	exitErr, ok := err.(*ExitError)
+	if !ok || exitErr.Code != 1 {
+		t.Fatalf("expected ExitError with code 1, got %T (%v)", err, err)
+	}
+	if exitErr.Error() == "" {
+		t.Error("expected non-empty ExitError.Error()")
+	}
+
+	// 4. Test handleScanResult for all output formats
+	clean := &types.ScanResult{
+		LockFile: "go.mod",
+		Coverage: types.ScanCoverage{TotalPackages: 1, ScannedPackages: 1},
+		Dependencies: []types.Dependency{
+			{Name: "pkg", Version: "1.0.0", Ecosystem: types.EcosystemGo, ScanStatus: types.StatusScanned},
+		},
+	}
+	for _, fmtName := range []string{"", "json", "csv", "markdown", "cyclonedx", "spdx", "sarif"} {
+		if err := handleScanResult(clean, fmtName, nil); err != nil {
+			t.Fatalf("handleScanResult(%q) error: %v", fmtName, err)
+		}
+	}
+	if err := handleScanResult(clean, "unknown-fmt", nil); err == nil {
+		t.Error("expected error for unknown scan output format")
+	}
+
+	// 5. Test Scan flag validation errors
+	if err := Scan([]string{}); err == nil || !strings.Contains(err.Error(), "missing project path") {
+		t.Errorf("expected missing project path error, got: %v", err)
+	}
+	if err := Scan([]string{dir, "--scope", "invalid"}); err == nil {
+		t.Error("expected invalid --scope error")
+	}
+	if err := Scan([]string{dir, "--progress", "invalid"}); err == nil {
+		t.Error("expected invalid --progress error")
 	}
 }

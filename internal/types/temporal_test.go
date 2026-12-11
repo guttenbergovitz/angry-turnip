@@ -81,4 +81,72 @@ func TestSeverityNormalisationAndComparison(t *testing.T) {
 	if got := DeriveCVSSFromSeverity(Unknown); got != 0.0 {
 		t.Errorf("DeriveCVSSFromSeverity(Unknown) = %v, want 0.0", got)
 	}
+
+	cvssToSev := []struct {
+		score float64
+		want  Severity
+	}{
+		{9.8, Critical},
+		{9.0, Critical},
+		{8.1, High},
+		{7.0, High},
+		{5.5, Medium},
+		{4.0, Medium},
+		{2.5, Low},
+		{0.1, Low},
+		{-1.0, Unknown},
+	}
+	for _, tc := range cvssToSev {
+		if got := SeverityFromCVSS(tc.score); got != tc.want {
+			t.Errorf("SeverityFromCVSS(%v) = %q, want %q", tc.score, got, tc.want)
+		}
+	}
+
+	sevToCVSS := []struct {
+		sev  Severity
+		want float64
+	}{
+		{Critical, 9.5},
+		{High, 7.5},
+		{Medium, 5.0},
+		{Low, 2.5},
+		{Unknown, 0.0},
+	}
+	for _, tc := range sevToCVSS {
+		if got := DeriveCVSSFromSeverity(tc.sev); got != tc.want {
+			t.Errorf("DeriveCVSSFromSeverity(%q) = %v, want %v", tc.sev, got, tc.want)
+		}
+	}
+}
+
+func TestDependencyGraphDepthsAndPaths(t *testing.T) {
+	g := NewDependencyGraph()
+	a := g.AddNode("pkg-a", "1.0.0", Production, true)
+	// Adding duplicate node returns existing node
+	if g.AddNode("pkg-a", "1.0.0", Production, true) != a {
+		t.Fatalf("expected AddNode to return existing node")
+	}
+	b := g.AddNode("pkg-b", "2.0.0", Production, false)
+	c := g.AddNode("pkg-c", "3.0.0", Production, false)
+	g.Root = append(g.Root, "pkg-a@1.0.0")
+
+	g.AddEdge("pkg-a@1.0.0", "pkg-b@2.0.0")
+	g.AddEdge("pkg-b@2.0.0", "pkg-c@3.0.0")
+	// Add cycle c -> b to verify GetVulnerablePath terminates safely
+	g.AddEdge("pkg-c@3.0.0", "pkg-b@2.0.0")
+
+	g.CalculateDepths()
+	if a.Depth != 0 || b.Depth != 1 || c.Depth != 2 {
+		t.Fatalf("unexpected depths: a=%d b=%d c=%d", a.Depth, b.Depth, c.Depth)
+	}
+
+	path := g.GetVulnerablePath("pkg-c@3.0.0")
+	if len(path) != 3 || path[0] != "pkg-a@1.0.0" || path[1] != "pkg-b@2.0.0" || path[2] != "pkg-c@3.0.0" {
+		t.Fatalf("unexpected vulnerable path: %v", path)
+	}
+
+	// Non-existent node returns 1-element slice with nodeKey
+	if missing := g.GetVulnerablePath("missing@0.0.0"); len(missing) != 1 || missing[0] != "missing@0.0.0" {
+		t.Fatalf("unexpected missing path: %v", missing)
+	}
 }
