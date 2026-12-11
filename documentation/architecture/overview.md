@@ -5,7 +5,7 @@ System design and core concepts.
 ## Design Principles
 
 **1. Single-purpose CLI**
-- One tool, one job: scan JS/TS dependencies for vulnerabilities
+- One tool, one job: scan multi-ecosystem dependencies for vulnerabilities
 - No plugins, extensions, or feature creep
 
 **2. API-first enrichment**
@@ -22,7 +22,7 @@ System design and core concepts.
 - Caching to avoid redundant scans
 - Concurrent where possible, sequential where required
 
-**5. Production-ready output**
+**5. Structured output**
 - Multiple formats for different audiences
 - Executive summaries for stakeholders
 - Technical details for engineers
@@ -103,7 +103,7 @@ System design and core concepts.
 
 **internal/scan** - Scan orchestration, API coordination
 
-**internal/lockfile** - Lock file parsing (npm, Yarn, pnpm)
+**internal/lockfile** - Lock file parsing across supported ecosystems
 
 **internal/osv** - OSV API client
 

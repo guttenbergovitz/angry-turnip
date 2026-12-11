@@ -65,7 +65,7 @@ By default, **all findings are shown** (including `Medium`, `Low`, and `Unknown`
 | Key | Action |
 | --- | --- |
 | `y` | Copy selected CVE / advisory / rule ID to clipboard |
-| `x` | Hide or unhide the selected finding locally by canonical key (`ID\|PURL`) — never claims remediation |
+| `x` | Hide or unhide the selected finding locally by canonical key (`ID\|PURL`) — this does not mark the issue as fixed |
 | `v` | Toggle viewing locally hidden findings so individual items can be inspected or unhidden |
 | `X` | Restore all locally hidden findings |
 | `r` | Reveal or mask **only the currently selected secret** (secrets are masked by default) |

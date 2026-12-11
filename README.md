@@ -2,7 +2,7 @@
 
 > **Note:** **Angry Turnip** (`atnp`) is the new product name and CLI executable for **Vigil CLI** (`vigil`). See [Migrating from Vigil CLI to Angry Turnip](#migrating-from-vigil-cli-to-angry-turnip) and [ADR-014](documentation/adr/014-rebrand-vigil-to-angry-turnip.md) for complete migration and compatibility details.
 
-Lightweight vulnerability scanner and explainable policy decision engine for JavaScript/TypeScript, Python, Rust, PHP, Go, and Java projects.
+Vulnerability scanner and explainable policy decision engine for JavaScript/TypeScript, Python, Rust, PHP, Go, and Java projects.
 
 Analyses dependency trees and reports CVE exposure with context, enriched CVSS scores, CISA KEV / FIRST EPSS threat intelligence, and auditable policy decisions.
 
@@ -38,7 +38,7 @@ atnp report
 - **Comprehensive CVE data** - Titles, descriptions, publication dates, and dependency paths
 - **Multiple report formats**
   - **Table** (default): Compact Trivy-style tabular format with exploit classification
-  - **Security**: Production-ready report for AppSec teams with executive summary
+  - **Security**: Structured report for AppSec teams with executive summary
   - **SARIF 2.1.0**: GitHub Code Scanning integration with diagnostic rules for incomplete or unverified evidence
   - **CycloneDX / SPDX**: Industry-standard SBOM export formats (JSON)
   - **Text**: Tree-structured detailed view
@@ -182,7 +182,7 @@ See [Commands Reference](documentation/user-guide/commands.md) for all options a
 
 Angry Turnip works **out of the box without any API keys** using free public endpoints ([OSV.dev](https://osv.dev/), the public GitHub Security Advisories REST API, [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog), and [FIRST EPSS](https://www.first.org/epss/)).
 
-Both optional keys below are **100% free** and only improve enrichment coverage and rate limits:
+Both optional keys below are free and can improve enrichment coverage and rate limits:
 
 | Variable | Cost | Where to Obtain | Purpose & Rate Limits |
 |----------|------|-----------------|-----------------------|

@@ -21,7 +21,7 @@ Using Angry Turnip in production:
 
 ## Architecture
 
-Technical deep-dive:
+Technical reference:
 
 - [Overview](architecture/overview.md) - System design and components
 - [Components](architecture/components.md) - Internal package architecture
@@ -37,7 +37,7 @@ Contributing to Angry Turnip:
 
 ## Architecture Decision Records
 
-Historical and current design decisions:
+Architecture decisions:
 
 - [ADR-001: Language Choice](adr/001-language-choice.md)
 - [ADR-002: OSV API Integration](adr/002-osv-api-integration.md)

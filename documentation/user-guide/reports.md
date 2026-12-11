@@ -62,22 +62,22 @@ Static lock file analysis cannot prove runtime reachability or deployment exposu
 
 ## Recommended Actions
 
-**Immediate hotfix**
+**Immediate remediation**
 - Critical/High severity in production
-- Exploit available and easily triggered
-- Deploy fix within 24-48 hours
+- Exploit available and easy to trigger
+- Deploy a fix within 24-48 hours
 
-**Upgrade next release**
+**Upgrade in the next release**
 - High/Medium severity
 - Conditional exploitability
-- Include in next planned release
+- Include in the next planned release
 
-**Infra mitigation required**
+**Infrastructure mitigation required**
 - Cannot patch immediately
-- Deploy WAF rules, rate limiting
+- Deploy WAF rules and rate limiting
 - Monitor for exploitation attempts
 
-**Monitoring only**
+**Monitor only**
 - Low severity or dev dependencies
 - No immediate action required
 - Track for future updates
@@ -85,22 +85,22 @@ Static lock file analysis cannot prove runtime reachability or deployment exposu
 **Risk acceptance candidate**
 - Very low severity
 - Fix unavailable or high effort
-- Document in risk register
+- Document in the risk register
 
 ## Release Gate Recommendations
 
-**✅ Release can proceed**
+**Release can proceed**
 - No Critical findings
 - High findings in dev dependencies only or mitigated
 - Acceptable risk profile for production
 
-**⚠️ Release allowed with mitigations**
+**Release allowed with mitigations**
 - High findings with compensating controls
 - Deploy with monitoring/WAF rules
 - Documented risk acceptance
 - Remediation planned for next sprint
 
-**❌ Release must be blocked**
+**Release must be blocked**
 - Critical findings in production dependencies
 - Highly exploitable vulnerabilities
 - No acceptable mitigation available
@@ -182,7 +182,7 @@ Use `--skip-devdeps` to exclude development-scoped dependencies.
 
 ## Risk Scoring
 
-Angry Turnip calculates 0-100 risk score based on:
+Angry Turnip calculates a risk score from 0 to 100 based on:
 
 - **Base**: CVSS severity score
 - **+20**: Production dependency
@@ -191,7 +191,7 @@ Angry Turnip calculates 0-100 risk score based on:
 - **-10**: Fix available in current version range
 - **-20**: Optional/dev dependency
 
-Higher risk score = higher priority remediation.
+Higher score means higher remediation priority.
 
 ## Interpreting Security Report
 
@@ -208,17 +208,17 @@ Security format includes:
 - Dependency paths
 - Recommended actions
 
-**3. Systemic Risk Signals**
+**3. Systemic risk signals**
 - Repeated vulnerabilities across dependencies
 - Hot clusters (many vulns in one package)
 - Critical layer impacts (auth, crypto, network)
 
-**4. Release Gate Recommendation**
+**4. Release gate recommendation**
 - Go/no-go decision
 - Technical justification
 - Mitigation requirements
 
-Use for stakeholder communication and release decisions.
+Use this section for stakeholder communication and release decisions.
 
 ## Next Steps
 

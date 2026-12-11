@@ -1,6 +1,6 @@
 # Commands Reference
 
-Complete CLI command documentation for Angry Turnip (`atnp`).
+CLI reference for Angry Turnip (`atnp`).
 
 ## atnp scan
 
@@ -42,7 +42,7 @@ atnp scan [path] [flags]
 ### Exit Codes
 
 - `0` - Scan completed successfully
-- `1` - Scan completed, vulnerabilities found
+- `1` - Scan completed with a blocking policy decision or notable findings
 - `2` - Scan failed (missing lock file, API error)
 
 ### Examples
@@ -223,7 +223,7 @@ HIGH (2)
 
 #### Security
 
-Production-ready AppSec report:
+Security report:
 
 ```
 ═══════════════════════════════════════════════════════════════════
